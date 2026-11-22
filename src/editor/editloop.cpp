@@ -2142,8 +2142,9 @@ void EditorMainLoop()
 	toolDropdown->addActionListener(toolDropdownListener.get());
 	// toolDropdown->setFont(GetSmallFont());
 	if (UI.MenuButton.Y < toolDropdown->getHeight()) {
-		// menu button is up top, move the selection tool right
-		editorContainer->add(toolDropdown.get(), UI.MenuButton.X + UI.MenuButton.Style->Width + 10, 0);
+		// menu button is up top, move the selection tool right: past it, and over the map, not the panel beside it
+		editorContainer->add(toolDropdown.get(),
+							 std::max(UI.MenuButton.X + UI.MenuButton.Style->Width + 10, UI.MapArea.X), 0);
 	} else {
 		editorContainer->add(toolDropdown.get(), 0, 0);
 	}
@@ -2223,8 +2224,6 @@ void EditorMainLoop()
 	Editor.State = EditorStateType::Selecting;
 	UI.SelectedViewport = UI.Viewports;
 
-	bool start = true;
-
 	while (Editor.Running) {
 		if (FrameCounter % CYCLES_PER_SECOND == 0) {
 			if (Editor.UpdateMinimap) {
@@ -2255,13 +2254,6 @@ void EditorMainLoop()
 				(Editor.State == EditorStateType::EditTile ||
 					Editor.State == EditorStateType::EditUnit)) {
 				EditorCallbackButtonDown(0);
-			}
-		}
-
-		if (start) {
-			start = false;
-			if (UI.MenuButton.Callback) {
-				UI.MenuButton.Callback->action(gcn::ActionEvent(nullptr, ""));
 			}
 		}
 
