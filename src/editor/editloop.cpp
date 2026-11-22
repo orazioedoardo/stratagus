@@ -2308,7 +2308,9 @@ void StartEditor(const char *filename)
 		// Map.Info.MapHeight = 64;
 	}
 
-	// Run the editor.
+	// Run the editor. It changes the game settings (revealing the map sets GameSettings.RevealMap, see CMap::Reveal),
+	// which the next game would start with: restore them after
+	const Settings settings = GameSettings;
 	EditorMainLoop();
 
 	// Clear screen
@@ -2320,6 +2322,9 @@ void StartEditor(const char *filename)
 	Editor.tileIcons.clear();
 	CleanGame();
 	CleanPlayers();
+	GameSettings = settings;
+	// The editor shows the whole map (Init): stop, as a game does when it ends (GameMainLoop), or the next game would
+	ReplayRevealMap = false;
 
 	SetDefaultTextColors(nc, rc);
 }
