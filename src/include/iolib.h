@@ -150,6 +150,9 @@ extern std::string LibraryFileName(const std::string &file);
 
 extern bool CanAccessFile(const char *filename);
 
+/// Set the folder of the data in the game's language, which LibraryFileName looks in first
+extern void SetLanguageDataPath(const fs::path &path);
+
 /// Read the contents of a directory
 extern std::vector<FileList> ReadDataDirectory(const fs::path& directory);
 

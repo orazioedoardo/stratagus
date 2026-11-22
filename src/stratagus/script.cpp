@@ -326,6 +326,19 @@ static int CclGetPreferredLanguages(lua_State *l)
 }
 
 /**
+**  Set the folder of the data with the files in the game's language (a translation's texts and speech, from the
+**  original game in that language), which files are looked for in first. Empty for none.
+**
+**  @param l  Lua state.
+*/
+static int CclSetLanguageDataPath(lua_State *l)
+{
+	LuaCheckArgs(l, 1);
+	SetLanguageDataPath(fs::path(std::string{LuaToString(l, 1)}));
+	return 0;
+}
+
+/**
 **  Load a file and execute it.
 **
 **  @param l  Lua state.
@@ -2745,6 +2758,7 @@ void ScriptRegister()
 
 	lua_register(Lua, "SavePreferences", CclSavePreferences);
 	lua_register(Lua, "GetPreferredLanguages", CclGetPreferredLanguages);
+	lua_register(Lua, "SetLanguageDataPath", CclSetLanguageDataPath);
 	lua_register(Lua, "GetTicks", CclGetTicks);
 	lua_register(Lua, "Load", CclLoad);
 	lua_register(Lua, "LoadBuffer", CclLoadBuffer);

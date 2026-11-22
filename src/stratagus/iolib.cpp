@@ -561,12 +561,26 @@ static bool FindFileWithExtension(fs::path &fullpath)
 **  @param file        Filename to open.
 **  return generated filename.
 */
+static fs::path LanguageDataPath;   // see SetLanguageDataPath
+
 static fs::path LibraryFileNameImpl(const std::string_view file)
 {
 	// Absolute path or in current directory.
 	fs::path candidate = file;
 	if (candidate.is_absolute()) {
 		return candidate;
+	}
+
+	// The data's version in the game's language, when it has one: as a file of the data (in the global shared
+	// directory), or of its graphics, sounds or scripts
+	if (!LanguageDataPath.empty() && file.compare(0, 2, "..") != 0) {
+		for (const fs::path &folder : {fs::path(), fs::path("graphics"), fs::path("sounds"), fs::path("scripts")}) {
+			candidate = fs::path(StratagusLibPath) / LanguageDataPath / folder / file;
+			if (FindFileWithExtension(candidate)) {
+				return candidate;
+			}
+		}
+		candidate = file;
 	}
 	if (FindFileWithExtension(candidate)) {
 		return candidate;
@@ -636,9 +650,20 @@ static fs::path LibraryFileNameImpl(const std::string_view file)
 	return file;
 }
 
+static std::unordered_map<std::string, std::string> FileNameMap;   // LibraryFileName's
+
+/**
+**  Set the folder of the data (relative to the global shared directory) with the files in the game's language that
+**  differ from the others (its texts, its speech): LibraryFileName finds them there first. Empty for none.
+*/
+void SetLanguageDataPath(const fs::path &path)
+{
+	LanguageDataPath = path;
+	FileNameMap.clear();
+}
+
 extern std::string LibraryFileName(const std::string &file)
 {
-	static std::unordered_map<std::string, std::string> FileNameMap;
 	auto result = FileNameMap.find(file);
 	if (result == std::end(FileNameMap)) {
 		fs::path path = LibraryFileNameImpl(file);
