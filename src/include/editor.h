@@ -214,6 +214,8 @@ extern void StartEditor(const char *filename);
 extern void EditorMainLoop();
 /// Update editor display
 extern void EditorUpdateDisplay();
+/// The resolution changed while the editor runs, and the interface was laid out again for it
+extern void EditorResized();
 
 /// Save a map from editor
 extern int EditorSaveMap(const std::string &file);

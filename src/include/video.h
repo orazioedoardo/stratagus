@@ -446,6 +446,10 @@ extern void SetWebResolution();
 extern void WebStartGame();
 /// The game ended: back to the menus' resolution
 extern void WebEndGame();
+/// The map editor starts: the game's resolution, for the canvas's size then, until it ends
+extern void WebStartEditor();
+/// The map editor ended: back to the menus' resolution
+extern void WebEndEditor();
 #endif
 
 /// Toggle full screen mode

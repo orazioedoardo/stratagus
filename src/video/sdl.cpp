@@ -36,6 +36,7 @@
 
 #include "stratagus.h"
 
+#include "editor.h"
 #include "game.h"
 #include "network.h"
 #include "online_service.h"
@@ -90,6 +91,7 @@ EM_JS(void, GetCanvasSize, (int *cssWidth, int *cssHeight, int *pixelWidth, int 
 */
 static constexpr double WebGameScale = 1.5;   // CSS pixels for each of the game's pixels while playing (rounded to device pixels)
 static bool WebInGame = false;   // between WebStartGame and WebEndGame
+static bool WebInEditor = false;   // between WebStartEditor and WebEndEditor
 
 /**
 **  The resolution at start-up, for the menus. The window is the canvas's size in CSS pixels.
@@ -150,6 +152,12 @@ static void FollowCanvasSize()
 		LoadDecorations();
 		InitUserInterface();
 		UI.Load();
+	} else if (WebInEditor) {
+		// The same for the map editor, then its own controls
+		LoadDecorations();
+		InitUserInterface();
+		UI.Load();
+		EditorResized();
 	}
 }
 
@@ -171,7 +179,25 @@ void WebEndGame()
 	FollowCanvasSize();
 }
 
-// While a game is played, the pointer is locked to the game: it then moves the game's cursor, which stops at the
+/**
+**  The map editor starts (StartEditor): the game's resolution, for the canvas's size then, until it ends (WebEndEditor).
+*/
+void WebStartEditor()
+{
+	WebStartGame();
+	WebInEditor = true;
+}
+
+/**
+**  The map editor ended: back to menus' resolution.
+*/
+void WebEndEditor()
+{
+	WebInEditor = false;
+	WebEndGame();
+}
+
+// While a game is played (or a map edited), the pointer is locked to the game: it then moves the game's cursor, which stops at the
 // edges of the screen and scrolls the map there, as with a full-screen game (SDL moves the cursor by the mouse's
 // movement while it's locked, and keeps it in the window). It stays locked in the menus over the game, as unlocking
 // shows the browser's pointer where it was when locked (a page can't move it), and the game's cursor jumps there:
@@ -198,7 +224,7 @@ EM_JS(void, SetPlaying, (int playing), {
 static void UpdatePointerLock()
 {
 	static bool wasPlaying = false;
-	const bool playing = GameRunning;
+	const bool playing = GameRunning || Editor.Running == EditorEditing;   // a game, or the map editor
 	if (playing != wasPlaying) {
 		wasPlaying = playing;
 		SetPlaying(playing);

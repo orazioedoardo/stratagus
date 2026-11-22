@@ -392,59 +392,46 @@ static int getPlayerButtonSize() {
 	return sz;
 }
 
+// The areas below are taken from the interface's layout each time (not kept): it changes with the resolution, which can
+// change while the editor runs (on the web, it follows the window)
+
 // area where normally the selected unit(s) is/are shown
 static std::vector<int> getSelectionArea() {
-	static bool cached = false;
-	static std::vector<int> playerButtonArea;
-	if (!cached) {
-		if (UI.EditorSettingsAreaBottomRight.x != 0 && UI.EditorSettingsAreaBottomRight.y != 0) {
-			// we have some explicit dimensions
-			playerButtonArea = {UI.EditorSettingsAreaTopLeft.x, UI.EditorSettingsAreaTopLeft.y,
-								UI.EditorSettingsAreaBottomRight.x, UI.EditorSettingsAreaBottomRight.y};
-			cached = true;
-		} else {
-			int x, y, x2, y2;
-			x = y = INT_MAX;
-			x2 = y2 = 0;
-			for (auto btn : UI.SelectedButtons) {
-				x = std::min(x, btn.X);
-				y = std::min(y, btn.Y);
-				x2 = std::max(x2, btn.X + btn.Style->Width);
-				y2 = std::max(y2, btn.Y + btn.Style->Height);
-			}
-			playerButtonArea = {x, y, x2, y2};
-			cached = true;
-		}
+	if (UI.EditorSettingsAreaBottomRight.x != 0 && UI.EditorSettingsAreaBottomRight.y != 0) {
+		// we have some explicit dimensions
+		return {UI.EditorSettingsAreaTopLeft.x, UI.EditorSettingsAreaTopLeft.y,
+				UI.EditorSettingsAreaBottomRight.x, UI.EditorSettingsAreaBottomRight.y};
 	}
-	return playerButtonArea;
+	int x, y, x2, y2;
+	x = y = INT_MAX;
+	x2 = y2 = 0;
+	for (auto btn : UI.SelectedButtons) {
+		x = std::min(x, btn.X);
+		y = std::min(y, btn.Y);
+		x2 = std::max(x2, btn.X + btn.Style->Width);
+		y2 = std::max(y2, btn.Y + btn.Style->Height);
+	}
+	return {x, y, x2, y2};
 }
 
 // area where normally the action buttons for the selected unit(s) are shown
 static std::vector<int> getButtonArea() {
-	static bool cached = false;
-	static std::vector<int> buttonArea;
-	if (!cached) {
-		if (UI.EditorButtonAreaBottomRight.x != 0 && UI.EditorButtonAreaBottomRight.y != 0) {
-			// we have some explicit dimensions
-			buttonArea = {UI.EditorButtonAreaTopLeft.x, UI.EditorButtonAreaTopLeft.y,
-						  UI.EditorButtonAreaBottomRight.x, UI.EditorButtonAreaBottomRight.y};
-			cached = true;
-		} else {
-			int x, y;
-			x = y = INT_MAX;
-			int x2, y2;
-			x2 = y2 = 0;
-			for (auto btn : UI.ButtonPanel.Buttons) {
-				x = std::min(x, btn.X);
-				y = std::min(y, btn.Y);
-				x2 = std::max(x2, btn.X + btn.Style->Width);
-				y2 = std::max(y2, btn.Y + btn.Style->Height);
-			}
-			buttonArea = {x, y, x2, y2};
-			cached = true;
-		}
+	if (UI.EditorButtonAreaBottomRight.x != 0 && UI.EditorButtonAreaBottomRight.y != 0) {
+		// we have some explicit dimensions
+		return {UI.EditorButtonAreaTopLeft.x, UI.EditorButtonAreaTopLeft.y,
+				UI.EditorButtonAreaBottomRight.x, UI.EditorButtonAreaBottomRight.y};
 	}
-	return buttonArea;
+	int x, y;
+	x = y = INT_MAX;
+	int x2, y2;
+	x2 = y2 = 0;
+	for (auto btn : UI.ButtonPanel.Buttons) {
+		x = std::min(x, btn.X);
+		y = std::min(y, btn.Y);
+		x2 = std::max(x2, btn.X + btn.Style->Width);
+		y2 = std::max(y2, btn.Y + btn.Style->Height);
+	}
+	return {x, y, x2, y2};
 }
 
 static std::string getTileInfo(const tile_index index)
@@ -1925,6 +1912,8 @@ void CEditor::Init()
 	Units.Icon = nullptr;
 	Units.Load();
 
+	VisibleUnitIcons = 0;   // counted again on the first draw, for this resolution
+	Editor.tileIcons.setDisplayedNum(0);
 	Editor.tileIcons.rebuild();
 
 	RecalculateShownUnits();
@@ -2288,6 +2277,27 @@ void EditorMainLoop()
 }
 
 /**
+**  The resolution changed while the editor runs (on the web, it follows the window), and the interface was laid out
+**  again for it (the game's scripts, then InitUserInterface): fit the editor's own controls to it.
+*/
+void EditorResized()
+{
+	if (!editorContainer) {
+		return;
+	}
+	editorContainer->setDimension(gcn::Rectangle(0, 0, Video.Width, Video.Height));
+	ButtonPanelHeight = 160 + (Video.Height - 480);
+	editorSlider->setWidth(getButtonArea()[cBottomRightX] - getButtonArea()[cUpperLeftX] - 1);
+	editorSlider->setPosition(getSelectionArea()[cUpperLeftX],
+							  getSelectionArea()[cBottomRightY] - editorSlider->getHeight());
+	// The unit and tile icons that fit, counted again on the next draw
+	VisibleUnitIcons = 0;
+	Editor.tileIcons.setDisplayedNum(0);
+	UI.SelectedViewport = UI.Viewports;
+	Editor.UpdateMinimap = true;
+}
+
+/**
 **  Start the editor
 **
 **  @param filename  Map to load, nullptr to create a new map
@@ -2311,6 +2321,9 @@ void StartEditor(const char *filename)
 	// Run the editor. It changes the game settings (revealing the map sets GameSettings.RevealMap, see CMap::Reveal),
 	// which the next game would start with: restore them after
 	const Settings settings = GameSettings;
+#ifdef __EMSCRIPTEN__
+	WebStartEditor();   // the game's resolution, as in a game (StartMap)
+#endif
 	EditorMainLoop();
 
 	// Clear screen
@@ -2325,6 +2338,9 @@ void StartEditor(const char *filename)
 	GameSettings = settings;
 	// The editor shows the whole map (Init): stop, as a game does when it ends (GameMainLoop), or the next game would
 	ReplayRevealMap = false;
+#ifdef __EMSCRIPTEN__
+	WebEndEditor();
+#endif
 
 	SetDefaultTextColors(nc, rc);
 }
