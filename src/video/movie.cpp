@@ -512,6 +512,93 @@ SDL_Surface *Movie::getSurface() const /* override */
 #include <cstring>
 #include <cstdio>
 
+#ifdef __EMSCRIPTEN__
+
+#include "iolib.h"
+#include "sound_server.h"
+
+#include <emscripten.h>
+#include <filesystem>
+
+// The browser plays the video, from the data, in a <video> over the canvas, while the program waits (ASYNCIFY). As
+// the engine's own player does, any key, click or touch skips it; those are kept from the game, which would otherwise
+// act on them after the video (a key held with Cmd, Ctrl or Alt is left alone, for the browser's shortcuts). It
+// pauses while the page is hidden, as the game does.
+EM_ASYNC_JS(void, WebPlayVideo, (const char *path, double volume), {
+	let data;
+	try {
+		data = FS.readFile(UTF8ToString(path));
+	} catch (e) {
+		return;
+	}
+	const url = URL.createObjectURL(new Blob([data], { type: "video/mp4" }));
+	const video = document.createElement("video");
+	video.src = url;
+	video.volume = volume;
+	video.playsInline = true;
+	video.disablePictureInPicture = true;
+	video.style.cssText = "position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000";
+	Module.canvas.after(video);
+	await new Promise((resolve) => {
+		const skip = (e) => {
+			if (e.type === "keydown" && (e.metaKey || e.ctrlKey || e.altKey)) return;
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			finish();
+		};
+		const visibility = () => {
+			if (document.hidden) video.pause();
+			else video.play().catch(() => {});
+		};
+		const events = ["keydown", "mousedown", "touchstart"];
+		function finish() {
+			for (const type of events) window.removeEventListener(type, skip, { capture: true });
+			document.removeEventListener("visibilitychange", visibility);
+			resolve();
+		}
+		for (const type of events) window.addEventListener(type, skip, { capture: true, passive: false });
+		document.addEventListener("visibilitychange", visibility);
+		video.addEventListener("ended", finish);
+		video.addEventListener("error", finish);
+		// Sound needs the page to have had a click or key press, which starting the game was; failing that, muted
+		video.play().catch(() => {
+			video.muted = true;
+			video.play().catch(finish);
+		});
+	});
+	video.pause();
+	video.remove();
+	URL.revokeObjectURL(url);
+});
+
+/**
+**  Play a video file. On the web, the videos are H.264 in MP4 (web/prepare_data.py in Wargus), played by the
+**  browser: the scripts name the desktop's Ogg Theora files, whose .mp4 is played instead.
+**
+**  @param name   Filename of movie file.
+**
+**  @return       Non-zero if file isn't a supported movie.
+*/
+int PlayMovie(const std::string &name)
+{
+	const size_t dot = name.rfind('.');
+	const std::string extension = dot == std::string::npos ? "" : name.substr(dot);
+	if (extension != ".ogv" && extension != ".ogg" && extension != ".mp4") {
+		return -1;
+	}
+	const std::string filename = LibraryFileName(name.substr(0, dot) + ".mp4");
+	if (!std::filesystem::is_regular_file(filename)) {
+		ErrorPrint("Can't open file '%s'\n", name.c_str());
+		return 0;
+	}
+	// The video's sound at the effects volume, as the engine's own player does
+	StopMusic();
+	WebPlayVideo(filename.c_str(), IsEffectsEnabled() ? GetEffectsVolume() / 255.0 : 0.0);
+	return 0;
+}
+
+#else
+
 /**
 **  Play a video file.
 **
@@ -529,6 +616,8 @@ int PlayMovie(const std::string &name)
 	}
 	return -1;
 }
+
+#endif // __EMSCRIPTEN__
 
 #endif
 
